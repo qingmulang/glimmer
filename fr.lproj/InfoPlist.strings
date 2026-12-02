@@ -1,0 +1,4 @@
+/* 主屏名：品牌名 Glimmerwood 不翻译，与 App Store 名称一致。
+   CFBundleName 一并本地化，避免系统设置/通知里露出内部 target 名 FireflyGrove。 */
+CFBundleDisplayName = "Glimmerwood";
+CFBundleName = "Glimmerwood";

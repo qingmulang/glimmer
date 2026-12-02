@@ -1,0 +1,3 @@
+/* 中文主屏名沿用世界观名「萤火密林」；显式声明，不依赖 Info.plist fallback。 */
+CFBundleDisplayName = "萤火密林";
+CFBundleName = "萤火密林";

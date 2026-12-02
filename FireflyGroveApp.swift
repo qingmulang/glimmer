@@ -153,14 +153,18 @@ enum DeepLink {
             NotificationCenter.default.post(name: .ffOpenGallery, object: nil)
             return
         }
+        // M62：close 是场景实验室「连续跑同一关」的棋盘重建钩子（M15/M16-D），纯调试用途。
+        // 此前裸在 Release 的 else-if 链尾，等于给正式包留了一个外部可触发的
+        // glimmerwood://close 入口。收进 DEBUG；ContentView 的 onReceive 同步收口，两边配套。
+        if parts == "close" {
+            NotificationCenter.default.post(name: notification, object: "close")
+            return
+        }
         #endif
         if parts.hasPrefix("level/"), let idx = Int(parts.replacingOccurrences(of: "level/", with: "")) {
             NotificationCenter.default.post(name: notification, object: "level:\(idx)")
         } else if parts == "daily" {
             NotificationCenter.default.post(name: notification, object: "daily")
-        } else if parts == "close" {
-            // M29：关闭棋盘（走查「通关后返回地图」的定位链路，触发 fullScreenCover.onDismiss）。
-            NotificationCenter.default.post(name: notification, object: "close")
         }
     }
 }

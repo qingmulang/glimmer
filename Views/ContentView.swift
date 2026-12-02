@@ -111,16 +111,21 @@ struct ContentView: View {
                 showLevel = true
             } else if payload == "daily" {
                 activeDaily = bank.dailyPuzzle().puzzle
-            } else if payload == "close" {
+            }
+            #if DEBUG
+            // M62：close / debuglab 是场景实验室专用载荷，纯调试用途。
+            // 此前裸在 Release 的 else-if 链里（debuglab 分支体虽包了 #if DEBUG，分支本身仍在），
+            // 等于正式包保留了字符串比较入口。改成链后的独立 DEBUG 块，行为不变、正式包零残留。
+            // 不放进 if/else-if 链中间：条件编译块必须是完整语句（M46 踩过坑）。
+            if payload == "close" {
                 // M15/M16-D：场景实验室连续跑同一关时，levelID 不变 → .id 不触发重建。
                 // 关 cover 再开 → LevelHostView 重建 → GameView.onAppear 重跑、场景被消费。
                 showLevel = false
                 activeDaily = nil
             } else if payload == "debuglab" {
-                #if DEBUG
                 debugLabOpen = true
-                #endif
             }
+            #endif
             #if FF_SHOT
             // M46：截图构建专用，切到「每晚」页走查 iPhone 三段式。
             // M60：iPad 已无每日 tab，此分支只对 iPhone（TabView）有意义，保留供截图走查。

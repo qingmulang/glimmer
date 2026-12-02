@@ -1,5 +1,11 @@
 import SwiftUI
 
+// M62：整文件收进 DEBUG。此前只在「调用方」包了 #if DEBUG，视图本体没有，
+// 靠 Release 的 wholemodule 优化 dead-strip 才没进包（实测归档二进制文案为 0）。
+// 这是脆弱的：日后只要在 Release 路径误引用一次，整套调参 UI 就会进上架包。
+// 两个调用点（GameView.sheet / ForestMapView.sheet）本来就在 #if DEBUG 内，收口零风险。
+#if DEBUG
+
 /// M3 真机手感调优面板（仅 DEBUG 构建可见）。
 /// 双击/单击窗口、夜色节奏、呼吸周期、星级阈值均可实时滑动调整，
 /// 改完直接返回游戏试玩，参数经 TuneConfig 持久化；定稿后把值回填代码默认值即可。
@@ -90,3 +96,5 @@ struct TuningPanel: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 }
+
+#endif // DEBUG

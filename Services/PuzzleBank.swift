@@ -145,12 +145,25 @@ final class PuzzleBank: ObservableObject {
         var upgrades: Set<Int> = []
         var timed: Set<Int> = []
 
-        func takeUpTo(_ count: Int, size: Int, diff: Int) -> [Puzzle] {
+        /// 题目签名：把 solution 坐标排序后拼成字符串，用来识别「同一解的不同分区变体」。
+        /// 题库由二面体变换派生（gen_world_bank.py），相邻 id 的题常常是同一解换了个分区，
+        /// 铺排若把它们放进相邻关卡，玩家会看到两关萤火虫位置完全一样（M86：第 31/32 关）。
+        func solutionKey(_ p: Puzzle) -> String {
+            p.solution.map { "\($0[0]),\($0[1])" }.sorted().joined(separator: ";")
+        }
+
+        /// 取题时跳过与「上一题」同解的变体，cursor 继续往前走：
+        /// 原本 world-1072/1073 相邻会被一起取走，现在 1073 被跳过、自然取到 1074。
+        func takeUpTo(_ count: Int, size: Int, diff: Int, avoiding key: String? = nil) -> [Puzzle] {
             guard count > 0, let bucket = pools[size]?[diff] else { return [] }
             var i = cursor[size]?[diff] ?? 0
             var got: [Puzzle] = []
+            var lastKey = key
             while got.count < count, i < bucket.count {
-                got.append(bucket[i]); i += 1
+                let p = bucket[i]; i += 1
+                let k = solutionKey(p)
+                if k == lastKey { continue }   // 同解变体：跳过，不占关卡名额
+                got.append(p); lastKey = k
             }
             cursor[size, default: [:]][diff] = i
             return got
@@ -184,19 +197,25 @@ final class PuzzleBank: ObservableObject {
                 }
 
                 // 取题顺序：低 → 高 → 中。中档池最厚，留到最后拿，够不够都不影响另两档。
-                var gotLow = takeUpTo(wantLow, size: size, diff: 1)
-                var gotHigh = takeUpTo(wantHigh, size: size, diff: 3)
+                // 每档以上一档的末题为基准跳过同解变体，避免相邻关卡拿到同一解。
+                var gotLow = takeUpTo(wantLow, size: size, diff: 1,
+                                      avoiding: ordered.last.map(solutionKey))
+                var gotHigh = takeUpTo(wantHigh, size: size, diff: 3,
+                                       avoiding: gotLow.last.map(solutionKey))
                 // 低 / 高储量不够时，把缺口交给中档（中档最容易借到）。
                 let filledLow = gotLow.count
                 let filledHigh = gotHigh.count
                 let midCount = max(0, total - upgrade - filledLow - filledHigh)
-                var gotMid = takeUpTo(midCount, size: size, diff: 2)
+                var gotMid = takeUpTo(midCount, size: size, diff: 2,
+                                      avoiding: gotHigh.last.map(solutionKey) ?? gotLow.last.map(solutionKey))
 
                 // 中档也不够（题库储量异常时的保险），再把缺口折回低 / 高。
                 if gotMid.count < midCount {
                     let short = midCount - gotMid.count
-                    gotLow += takeUpTo(short, size: size, diff: 1)
-                    gotHigh += takeUpTo(short - (gotLow.count - filledLow), size: size, diff: 3)
+                    gotLow += takeUpTo(short, size: size, diff: 1,
+                                       avoiding: gotLow.last.map(solutionKey))
+                    gotHigh += takeUpTo(short - (gotLow.count - filledLow), size: size, diff: 3,
+                                        avoiding: gotHigh.last.map(solutionKey))
                 }
 
                 // M38 方案1：把中档里最深的一小撮提前，制造前段的「啊哈」时刻。
@@ -235,8 +254,11 @@ final class PuzzleBank: ObservableObject {
                 }
 
                 // 升级关追加在最后：尺寸变大、难度最高，作为地标的收尾尖峰。
+                // M86：以紧邻的上一关为基准跳过同解变体——第 31/32 关正是这里取到了
+                // world-1072/1073（同解、只差 3 格分区），加基准后自然取到 1074。
                 if upgrade > 0, let upSize = upgradeSize(for: size) {
-                    let tail = takeUpTo(upgrade, size: upSize, diff: 3)
+                    let tail = takeUpTo(upgrade, size: upSize, diff: 3,
+                                        avoiding: ordered.last.map(solutionKey))
                     let start = ordered.count
                     ordered += tail
                     for id in start..<ordered.count { upgrades.insert(id) }
@@ -260,6 +282,31 @@ final class PuzzleBank: ObservableObject {
                 }
             }
             ordered += spare.prefix(need - ordered.count)
+        }
+
+        // M86 兜底：取题避让已消掉绝大多数同解相邻，但「深题插队重排」和「跨地标边界」
+        // 仍可能留下零星同解对。这里用同尺寸同难度、未被使用、与前后都不同解的题替换后者，
+        // 优先挑 depth 最接近的，不破坏段内爬坡。总数与 id 唯一性不变。
+        var usedIDs = Set(ordered.map(\.id))
+        for i in 1..<ordered.count {
+            let key = solutionKey(ordered[i])
+            guard key == solutionKey(ordered[i - 1]) else { continue }
+            let nextKey = i + 1 < ordered.count ? solutionKey(ordered[i + 1]) : nil
+            let cur = ordered[i]
+            guard let bucket = pools[cur.size]?[cur.difficulty] else { continue }
+            var best: Puzzle?
+            var bestDelta = Int.max
+            for c in bucket where !usedIDs.contains(c.id) {
+                let ck = solutionKey(c)
+                guard ck != key, (nextKey == nil || ck != nextKey!) else { continue }
+                let delta = abs((c.depth ?? 0) - (cur.depth ?? 0))
+                if delta < bestDelta { best = c; bestDelta = delta }
+            }
+            if let rep = best {
+                usedIDs.remove(cur.id)
+                usedIDs.insert(rep.id)
+                ordered[i] = rep
+            }
         }
 
         levels = ordered.enumerated().map { Level(id: $0.offset, puzzle: $0.element, stars: 0) }

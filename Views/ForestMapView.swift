@@ -1932,7 +1932,7 @@ struct SettingsView: View {
                                  title: "意见反馈",
                                  subtitle: "遇到卡关或想提建议，写信给我",
                                  trailing: nil, divider: false) {
-                            if let url = URL(string: "mailto:feedback@glimmerwood.app?subject=萤火密林%20反馈") {
+                            if let url = URL(string: "mailto:revenlvxin@gmail.com?subject=萤火密林%20反馈") {
                                 openURL(url)
                             }
                         }
